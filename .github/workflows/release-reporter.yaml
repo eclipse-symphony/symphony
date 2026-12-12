@@ -93,6 +93,9 @@ jobs:
       - name: Test reporter backport and compatibility
         run: |
           command -v mosquitto
+          # Keep broker files within Mosquitto's AppArmor-permitted directory.
+          export TMPDIR=/etc/mosquitto/conf.d/symphony-tests
+          sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" "$TMPDIR"
           (cd coa && go test ./pkg/apis/v1alpha2/providers/reporter/mqtt ./pkg/apis/v1alpha2/bindings/mqtt)
           (cd api && TEST_MQTT_MTLS_ENABLED=1 go test -race ./pkg/apis/v1alpha1/providers/stage/proxy/mqtt)
           (cd api && go test ./pkg/apis/v1alpha1/managers/status ./pkg/apis/v1alpha1/vendors ./pkg/apis/v1alpha1/utils ./pkg/apis/v1alpha1/managers/stage)
