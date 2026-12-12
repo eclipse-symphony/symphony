@@ -21,7 +21,7 @@ import (
 )
 
 // This branch uses an explicit custom-release version instead of auto-incrementing.
-const SymphonyAPIVersion = "0.48.48-reporter"
+const SymphonyAPIVersion = "0.48.49"
 const KANPortalVersion = "0.39.0-main-603f4b9-amd64"
 
 var (
