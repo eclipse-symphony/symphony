@@ -51,6 +51,47 @@ stages:
         pingTimeoutSeconds: 1        
 ```
 
+### MQTT TLS and client certificates
+
+The MQTT stage proxy supports a custom CA and mutual TLS (mTLS). Configure the
+certificate paths in the stage's `proxy.config`, for example:
+
+```yaml
+proxy:
+  provider: providers.stage.proxy.mqtt
+  config:
+    brokerAddress: "mqtts://mqtt.example.com:8883"
+    clientID: "symphony-stage-proxy"
+    useTLS: true
+    caCertPath: "/etc/symphony/mqtt/ca.crt"
+    clientCertPath: "/etc/symphony/mqtt/client.crt"
+    clientKeyPath: "/etc/symphony/mqtt/client.key"
+    requestTopic: "runner-request"
+    responseTopic: "runner-response"
+    timeoutSeconds: 30
+```
+
+* `useTLS` accepts a JSON/YAML boolean or the strings `"true"` and `"false"`,
+  matching the existing MQTT binding and reporter configuration.
+  Providing any certificate path also enables certificate configuration.
+* TLS configuration requires an `ssl://`, `tls://`, `mqtts://`, or `wss://`
+  broker address. A secure broker address still enables TLS when `useTLS` is
+  omitted or false; it does not downgrade to plaintext.
+* `caCertPath` is a PEM CA certificate bundle used to verify the broker.
+  When omitted, the system's trusted CAs are used. Broker certificate and
+  hostname verification remain enabled.
+* `clientCertPath` and `clientKeyPath` must be supplied together for mTLS.
+  Invalid or unreadable certificate files cause the stage to fail explicitly.
+* Certificate paths must be readable by the **Symphony control-plane process**
+  running the proxy. Mount the files into that container if necessary; paths
+  on the remote stage runner are not used by the proxy.
+* `clientID` is optional and defaults to a generated UUID. Explicit IDs must be
+  unique among simultaneously connected clients to avoid broker disconnects.
+
+The stage runner connects separately and must also be configured with the
+appropriate [MQTT binding TLS settings](../bindings/mqtt-binding.md).
+Existing `tcp://` configurations without TLS settings continue to work unchanged.
+
 ## Launch a stage runner using Symphony API binary
 
 You can start a stage runner by running the `symphony-api` process with an appropriate configuration file. In the `api` folder, we provide two sample configuration files: `symphony-stage-runner-http.json`, which launches a stage runner over HTTP, and `symphony-stage-runner-mqtt.json`, which launches a stage runner over MQTT. For example, to launch a stage processor over HTTP, use:
