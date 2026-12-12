@@ -3,8 +3,8 @@ name: symphony
 description: A Helm chart for Symphony control plane
 type: application
 # This branch uses an explicit custom-release version instead of auto-incrementing.
-version: "0.48.48-reporter"
-appVersion: "0.48.48-reporter"
+version: "0.48.49"
+appVersion: "0.48.49"
 dependencies:
   - name: cert-manager
     version: "1.13.1"

@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Reviewed full commit SHA from release/0.48.48-reporter
+        description: Full merged commit SHA on release/0.48.48
         required: true
         type: string
       publish:
-        description: Publish versioned images/charts and create a draft prerelease
+        description: Publish versioned images/charts and create a draft release
         required: true
         default: false
         type: boolean
@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RELEASE_VERSION: 0.48.48-reporter
+  RELEASE_VERSION: 0.48.49
   REGISTRY: ghcr.io/eclipse-symphony
 
 jobs:
@@ -52,8 +52,11 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(git rev-parse '0.48.48^{commit}')" = 89a8f20f0e86637d1ed71d4ebdacf3111d8d045a
-          git merge-base --is-ancestor 0.48.48 HEAD
-          git merge-base --is-ancestor HEAD origin/release/0.48.48-reporter
+          test "$(git rev-parse '0.48.48-reporter^{commit}')" = 5fa05eb33b2e6e350b1955db0390a6ee19f70f73
+          git merge-base --is-ancestor 0.48.48-reporter HEAD
+          git fetch --no-tags origin \
+            +refs/heads/release/0.48.48:refs/remotes/origin/release/0.48.48
+          git merge-base --is-ancestor HEAD refs/remotes/origin/release/0.48.48
           test "$(cat .github/version/versions.txt)" = "$RELEASE_VERSION"
           grep -Fx "const SymphonyAPIVersion = \"$RELEASE_VERSION\"" cli/cmd/up.go
           for chart in symphony symphony-poll-agent; do
@@ -78,12 +81,23 @@ jobs:
             api/go.sum
             coa/go.sum
             cli/go.sum
-      - name: Install integration-test broker
-        run: sudo apt-get update && sudo apt-get install -y mosquitto
+      - name: Install integration-test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y mosquitto build-essential
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build native Rust binding for Go tests
+        working-directory: api/pkg/apis/v1alpha1/providers/target/rust
+        run: |
+          cargo build --release --package symphony
+          test -f target/release/libsymphony.so
+          echo "LD_LIBRARY_PATH=$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
       - name: Test reporter backport and compatibility
         run: |
           command -v mosquitto
+          # Keep broker files within Mosquitto's AppArmor-permitted directory.
+          export TMPDIR=/etc/mosquitto/conf.d/symphony-tests
+          sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" "$TMPDIR"
           (cd coa && go test ./pkg/apis/v1alpha2/providers/reporter/mqtt ./pkg/apis/v1alpha2/bindings/mqtt)
+          (cd api && TEST_MQTT_MTLS_ENABLED=1 go test -race ./pkg/apis/v1alpha1/providers/stage/proxy/mqtt)
           (cd api && go test ./pkg/apis/v1alpha1/managers/status ./pkg/apis/v1alpha1/vendors ./pkg/apis/v1alpha1/utils ./pkg/apis/v1alpha1/managers/stage)
           (cd cli && go test ./cmd ./config ./utils)
 
@@ -220,6 +234,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
+          pattern: "@(reporter-packages|reporter-charts|symphony-api|symphony-target-agent|symphony-poll-agent|symphony-k8s)"
           path: ${{ runner.temp }}/reporter-artifacts
       - name: Install publishing tools
         run: |
@@ -251,9 +266,17 @@ jobs:
       - name: Publish only the validated versioned image archives
         run: |
           for image in symphony-api symphony-target-agent symphony-poll-agent symphony-k8s; do
-            skopeo copy --all --preserve-digests --authfile "$HOME/.docker/config.json" \
-              "oci-archive:$RUNNER_TEMP/reporter-artifacts/$image/$image.tar" \
+            docker run --rm \
+              -v "$HOME/.docker/config.json:/auth.json:ro" \
+              -v "$RUNNER_TEMP/reporter-artifacts:/artifacts:ro" \
+              quay.io/skopeo/stable@sha256:a585e4a3b8a045baa87c7f1b2f940d6d299ebede85ab3f2419d52d2264eefc93 \
+              copy --all --preserve-digests --authfile /auth.json \
+              "oci-archive:/artifacts/$image/$image.tar" \
               "docker://$REGISTRY/$image:$RELEASE_VERSION"
+            skopeo inspect --raw "oci-archive:$RUNNER_TEMP/reporter-artifacts/$image/$image.tar" > "$RUNNER_TEMP/source-manifest"
+            skopeo inspect --raw --authfile "$HOME/.docker/config.json" \
+              "docker://$REGISTRY/$image:$RELEASE_VERSION" > "$RUNNER_TEMP/published-manifest"
+            cmp "$RUNNER_TEMP/source-manifest" "$RUNNER_TEMP/published-manifest"
           done
       - name: Publish only the custom-version charts
         env:
@@ -263,15 +286,16 @@ jobs:
           for chart in symphony symphony-poll-agent; do
             helm push "$RUNNER_TEMP/reporter-artifacts/reporter-charts/$chart-$RELEASE_VERSION.tgz" "oci://$REGISTRY/helm"
           done
-      - name: Create a draft prerelease at the reviewed source commit
+      - name: Create a draft release at the reviewed source commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           cd "$RUNNER_TEMP/reporter-artifacts"
-          sha256sum reporter-packages/maestro_* reporter-charts/*.tgz > SHA256SUMS
+          (cd reporter-packages && sha256sum maestro_*) > SHA256SUMS
+          (cd reporter-charts && sha256sum *.tgz) >> SHA256SUMS
           gh release create "$RELEASE_VERSION" \
             --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
-            --title "Symphony $RELEASE_VERSION" --draft --prerelease --latest=false \
-            --notes "Custom backport of MQTT agent status reporting (#865) onto 0.48.48, with expression cycle detection (#851) and the Ubuntu 22.04 runtime pin (#866). Source commit: $SOURCE_SHA. Explicitly select this version; normal release tags are unchanged." \
+            --title "Symphony $RELEASE_VERSION" --draft --latest=false \
+            --notes "Backport of MQTT stage proxy mTLS support onto 0.48.48-reporter, including MQTT agent status reporting (#865), expression cycle detection (#851), and the Ubuntu 22.04 runtime pin (#866). Source commit: $SOURCE_SHA. Existing releases and latest image tags are unchanged." \
             reporter-packages/maestro_* reporter-charts/*.tgz SHA256SUMS
