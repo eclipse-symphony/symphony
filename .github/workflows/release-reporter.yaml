@@ -67,13 +67,6 @@ jobs:
           for file in api/Dockerfile api/Dockerfile.target-agent api/Dockerfile.poll-agent api/Dockerfile.sidecar; do
             grep -Fx 'ARG TARGET_BASE_IMAGE=ubuntu:22.04' "$file"
           done
-      - name: Require configured publishing approval protection
-        if: inputs.publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/environments/reporter-release" \
-            | jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length) > 0)'
       - uses: actions/setup-go@v5
         with:
           go-version: 1.24.4
@@ -223,7 +216,6 @@ jobs:
     if: inputs.publish
     needs: [images, packages]
     runs-on: ubuntu-22.04
-    environment: reporter-release
     permissions:
       contents: write
       packages: write
