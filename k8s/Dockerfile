@@ -9,8 +9,8 @@
 ##   docker build -f k8s/Dockerfile .
 ## Or build with docker-compose file of k8s
 
-ARG BUILD_BASE_IMAGE=golang:1.25.14-alpine
-ARG TARGET_BASE_IMAGE=mcr.microsoft.com/mirror/docker/library/alpine:3.16
+ARG BUILD_BASE_IMAGE=golang:1.26.12-alpine3.25
+ARG TARGET_BASE_IMAGE=alpine:3.25.1
 
 FROM --platform=$BUILDPLATFORM ${BUILD_BASE_IMAGE} AS builder
 

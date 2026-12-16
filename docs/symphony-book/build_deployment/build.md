@@ -6,7 +6,7 @@ Symphony has two parts: the platform-agnostic API (symphony-api) and Kubernetes 
 
 ## 0.Prerequisites
 
-* [Go](https://golang.org/dl/) (1.19 or higher, latest stable version is recommended)
+* [Go](https://golang.org/dl/) (1.26.12, matching the release builders)
 * [Git](https://git-scm.com/downloads)
 * [Cargo](https://doc.rust-lang.org/cargo/getting-started/installation.html) (for Rust-based [providers](../providers/target-providers/target_provider.md))
 * [Docker](https://www.docker.com/products/docker-desktop)
@@ -96,6 +96,10 @@ export SYMPHONY_API_URL=http://localhost:8082/v1alpha2/
 ```
 
 ## 2. Build and run Symphony API container for local dev/test
+
+API and agent images build their bundled Helm executable from the pinned Go
+module in `packages/helm-cli`. Update that module to patch the executable
+without changing the Helm library linked into Symphony.
 
 To build Symphony API container, use `docker build`:
 
