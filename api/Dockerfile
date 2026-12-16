@@ -18,7 +18,7 @@ ARG FAULT_INJECTION_ENABLED=false
 ARG BUILDFLAG=""
 
 ENV CGO_ENABLED=1
-ENV GO_VERSION=1.25.14
+ENV GO_VERSION=1.26.12
 ENV GOPATH=/go
 ENV PATH=$GOPATH/bin:/usr/local/go/bin:$PATH
 
@@ -105,29 +105,21 @@ else \
     CGO_ENABLED=${CGO_ENABLED} GOOS=${TARGETOS} GOARCH=${TARGETARCH} GODEBUG=netdns=cgo go build -tags "$BUILDFLAG" -o /dist/symphony-api; \
 fi
 
-FROM ${TARGET_BASE_IMAGE}
+RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} sh /workspace/packages/helm-cli/build.sh /usr/local/bin/helm
 
-ARG TARGETARCH
+FROM ${TARGET_BASE_IMAGE}
 
 RUN \
     set -x \
     && apt-get update \
-    && apt-get install -y gcc g++ openssl libc6 libc6-dev libssl-dev ca-certificates curl wget jq android-tools-adb binutils \
-    && if [ "${TARGETARCH}" = "arm64" ]; then \
-        wget -O helm-v3.16.2-linux-arm64.tar.gz https://get.helm.sh/helm-v3.16.2-linux-arm64.tar.gz && \
-        tar -zxvf helm-v3.16.2-linux-arm64.tar.gz && \
-        mv linux-arm64/helm /usr/local/bin/helm && \
-        chmod +x /usr/local/bin/helm; \
-    else \
-        curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/master/scripts/get-helm-3 && \
-        chmod +x get_helm.sh && \
-        ./get_helm.sh; \
-    fi \
-    && apt upgrade -y
+    && apt-get install -y openssl ca-certificates curl wget jq android-tools-adb \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 ADD https://github.com/golang/go/raw/master/lib/time/zoneinfo.zip /zoneinfo.zip
 ENV ZONEINFO=/zoneinfo.zip
 COPY --from=build /dist /
 COPY --from=build /extensions /extensions
+COPY --from=build /usr/local/bin/helm /usr/local/bin/helm
 ADD ./api/symphony-api.json /
 ADD ./api/symphony-api-no-k8s.json /
 # --- in the RUNTIME stage, after copying /extensions ---

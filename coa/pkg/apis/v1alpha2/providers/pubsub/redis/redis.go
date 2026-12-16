@@ -380,7 +380,7 @@ func (i *RedisPubSubProvider) ClaimMessage(topic string, group string, minIdle t
 		Messages: []string{msgID},
 	}).Result()
 	if err != nil && !errors.Is(err, redis.Nil) {
-		mLog.Error("  P (Redis PubSub) : failed to reclaim pending message %s, topic %s, group %s: %v", msgID, topic, group, err)
+		mLog.Errorf("  P (Redis PubSub) : failed to reclaim pending message %s, topic %s, group %s: %v", msgID, topic, group, err)
 		return nil, false
 	}
 	if len(claimResult) == 1 {

@@ -489,7 +489,7 @@ func (i *IngressTargetProvider) deleteIngress(ctx context.Context, name string, 
 			sLog.ErrorfCtx(ctx, "  P (Ingress Target): failed to delete ingress: %+v", err)
 			return err
 		} else {
-			sLog.InfoCtx(ctx, "  P (Ingress Target): ingress %s is not found in the namespace %s", name, namespace)
+			sLog.InfofCtx(ctx, "  P (Ingress Target): ingress %s is not found in the namespace %s", name, namespace)
 		}
 	}
 	return nil
@@ -525,7 +525,7 @@ func (i *IngressTargetProvider) applyIngress(ctx context.Context, ingress *netwo
 		return err
 	}
 
-	sLog.InfofCtx(ctx, "  P (Ingress Target): resource exists and start to update ingress %s in the namespace", ingress.Name, namespace)
+	sLog.InfofCtx(ctx, "  P (Ingress Target): resource exists and start to update ingress %s in the namespace %s", ingress.Name, namespace)
 	existingIngress.Spec.Rules = ingress.Spec.Rules
 	if ingress.ObjectMeta.Annotations != nil {
 		existingIngress.ObjectMeta.Annotations = ingress.ObjectMeta.Annotations

@@ -62,7 +62,7 @@ func (m *CampaignVersionsManager) GetState(ctx context.Context, name string, nam
 	defer observ_utils.CloseSpanWithError(span, &err)
 	defer observ_utils.EmitUserDiagnosticsLogs(ctx, &err)
 
-	log.InfofCtx(ctx, "Get campaignversion state %s in namespace", name, namespace)
+	log.InfofCtx(ctx, "Get campaignversion state %s in namespace %s", name, namespace)
 
 	getRequest := states.GetRequest{
 		ID: name,

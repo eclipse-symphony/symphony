@@ -164,7 +164,7 @@ func (s *HttpStateProvider) Upsert(ctx context.Context, entry states.UpsertReque
 	jData, _ := json.Marshal(obj)
 	req, err := http.NewRequest("POST", rUrl, bytes.NewBuffer(jData))
 	if err != nil {
-		sLog.ErrorfCtx(ctx, "  P (Http State): failed to create a Post request: %+v", entry.Value.ID, err)
+		sLog.ErrorfCtx(ctx, "  P (Http State): failed to create a Post request for %s: %+v", entry.Value.ID, err)
 		return "", err
 	}
 	resp, err := client.Do(req)
@@ -173,7 +173,7 @@ func (s *HttpStateProvider) Upsert(ctx context.Context, entry states.UpsertReque
 		return "", err
 	}
 	if resp.StatusCode >= 300 {
-		sLog.ErrorfCtx(ctx, "  P (Http State): failed to get correct state code: %+v, status code %d", entry.Value.ID, resp.StatusCode, err)
+		sLog.ErrorfCtx(ctx, "  P (Http State): upserting %s returned status code %d", entry.Value.ID, resp.StatusCode)
 		return "", fmt.Errorf("failed to invoke HTTP state store: [%d]", resp.StatusCode)
 	}
 	return entry.Value.ID, nil
@@ -205,7 +205,7 @@ func (s *HttpStateProvider) Delete(ctx context.Context, request states.DeleteReq
 	}
 	req, err := http.NewRequest("DELETE", rUrl, nil)
 	if err != nil {
-		sLog.ErrorfCtx(ctx, "  P (Http State): failed to create a Delete request: %+v", request.ID, err)
+		sLog.ErrorfCtx(ctx, "  P (Http State): failed to create a Delete request for %s: %+v", request.ID, err)
 		return err
 	}
 	resp, err := client.Do(req)
@@ -214,7 +214,7 @@ func (s *HttpStateProvider) Delete(ctx context.Context, request states.DeleteReq
 		return err
 	}
 	if resp.StatusCode >= 300 {
-		sLog.ErrorfCtx(ctx, "  P (Http State): failed to get correct state code: %+v, status code %d", request.ID, resp.StatusCode, err)
+		sLog.ErrorfCtx(ctx, "  P (Http State): deleting %s returned status code %d", request.ID, resp.StatusCode)
 		return v1alpha2.NewCOAError(nil, fmt.Sprintf("failed to delete from HTTP state store: [%d]", resp.StatusCode), v1alpha2.InternalError)
 	}
 	return nil

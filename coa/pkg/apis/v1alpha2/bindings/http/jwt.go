@@ -109,7 +109,7 @@ func (j JWT) JWT(next fasthttp.RequestHandler) fasthttp.RequestHandler {
 				log.Debugf("JWT: Validating token with username plus pwd.")
 				_, roles, err := j.validateToken(tokenStr)
 				if err != nil {
-					log.Error("JWT: Validate token with user creds failed. %s\n", err.Error())
+					log.Errorf("JWT: Validate token with user creds failed. %v", err)
 					ctx.Response.SetStatusCode(fasthttp.StatusUnauthorized)
 					return
 				} else {
