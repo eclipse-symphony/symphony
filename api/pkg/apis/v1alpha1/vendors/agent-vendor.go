@@ -299,7 +299,7 @@ func (c *AgentVendor) doPost(ctx context.Context, parameters map[string]string, 
 	}
 	err = c.ReferenceManager.Report(id, namespace, group, kind, version, properties, overwrite)
 	if err != nil {
-		log.ErrorfCtx(ctx, "V (Agent): failed to report status: +v", err)
+		log.ErrorfCtx(ctx, "V (Agent): failed to report status: %+v", err)
 		return v1alpha2.COAResponse{
 			State: v1alpha2.InternalError,
 			Body:  []byte(err.Error()),

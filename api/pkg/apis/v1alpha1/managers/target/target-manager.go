@@ -194,7 +194,7 @@ func (s *TargetManager) Poll() []error {
 	return errors
 }
 func (s *TargetManager) reportStatus(deviceName string, namespace string, targetName string, snapshot string, targetStatus string, deviceStatus string, overwrite bool, errStr string) []error {
-	log.Infof(" M (Target): reportStatus deviceName- %s, targetName - %s, snapshot -%s targetStatus -%s, deviceStatus -%s, overwrite -%s", deviceName, targetName, snapshot, targetStatus, deviceStatus, overwrite)
+	log.Infof(" M (Target): reportStatus deviceName- %s, targetName - %s, snapshot -%s targetStatus -%s, deviceStatus -%s, overwrite -%t", deviceName, targetName, snapshot, targetStatus, deviceStatus, overwrite)
 
 	ret := make([]error, 0)
 	report := make(map[string]string)

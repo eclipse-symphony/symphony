@@ -791,12 +791,12 @@ func (k *KubectlTargetProvider) checkResourceStatus(ctx context.Context, dataByt
 	defer cancel()
 	compiledPath, err := jsonpath.Compile(status.StatusPath)
 	if err != nil {
-		sLog.ErrorCtx(ctx, "Failed to parse the the status path: +%v", err)
+		sLog.ErrorfCtx(ctx, "Failed to parse the status path: %+v", err)
 	}
 
 	errorPath, err := jsonpath.Compile(status.ErrorMessagePath)
 	if err != nil {
-		sLog.ErrorCtx(ctx, "Failed to parse the error message path: +%v", err)
+		sLog.ErrorfCtx(ctx, "Failed to parse the error message path: %+v", err)
 	}
 
 	for {
@@ -887,7 +887,7 @@ func (k *KubectlTargetProvider) ensureNamespace(ctx context.Context, namespace s
 		}
 
 	} else {
-		sLog.ErrorfCtx(ctx, "  P (Kubectl Target): failed to get namespace: %+v")
+		sLog.ErrorfCtx(ctx, "  P (Kubectl Target): failed to get namespace: %+v", err)
 		return err
 	}
 
