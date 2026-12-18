@@ -96,7 +96,7 @@ RUN \
     && apt-get install -y openssl ca-certificates curl jq wget android-tools-adb \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
-ADD https://github.com/golang/go/raw/master/lib/time/zoneinfo.zip /zoneinfo.zip
+COPY --from=build /usr/local/go/lib/time/zoneinfo.zip /zoneinfo.zip
 ENV ZONEINFO=zoneinfo.zip
 COPY --from=build /dist /
 COPY --from=build /extensions /extensions
