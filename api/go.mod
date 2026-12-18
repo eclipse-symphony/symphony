@@ -29,7 +29,7 @@ require (
 	github.com/princjef/mageutil v1.0.0
 	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4
 	helm.sh/helm/v3 v3.20.2
-	oras.land/oras-go/v2 v2.6.4
+	oras.land/oras-go/v2 v2.7.1
 )
 
 require (
@@ -151,7 +151,7 @@ require (
 	github.com/spf13/cast v1.7.1 // indirect
 	github.com/xlab/treeprint v1.2.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	google.golang.org/grpc v1.85.0 // indirect
+	google.golang.org/grpc v1.85.1 // indirect
 	k8s.io/apiextensions-apiserver v0.35.12 // indirect
 	k8s.io/apiserver v0.35.12 // indirect
 	k8s.io/cli-runtime v0.35.12

@@ -64,6 +64,11 @@ fi
 RUN CGO_ENABLED=${CGO_ENABLED} GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -a -tags "$BUILDFLAG" -o bin/manager
 FROM ${TARGET_BASE_IMAGE} AS manager
 
+# Refresh the BusyBox packages from the stable Alpine repositories.
+RUN if [ -f /etc/alpine-release ]; then \
+        apk upgrade --no-cache busybox busybox-binsh ssl_client; \
+    fi
+
 WORKDIR /
 COPY --from=builder /k8s/bin/manager .
 USER 65532:65532
