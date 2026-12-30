@@ -85,6 +85,7 @@ In this demo scenario, we'll run Symphony API in standalone mode outside of Kube
    ```powershell
    $env:SYMPHONY_API_URL="http://localhost:8082/v1alpha2/"
    $env:USE_SERVICE_ACCOUNT_TOKENS="false"
+   $env:SYMPHONY_JWT_SIGNING_KEY=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
    symphony-api.exe -c symphony-api-no-k8s.json -l Debug
    ```
 

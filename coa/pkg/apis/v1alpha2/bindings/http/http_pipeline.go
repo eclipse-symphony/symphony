@@ -16,6 +16,7 @@ import (
 	http "github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/bindings/http/metrics"
 	observability "github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/observability"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/providers/pubsub"
+	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/utils"
 	"github.com/google/uuid"
 	"github.com/valyala/fasthttp"
 	"golang.org/x/sync/errgroup"
@@ -64,6 +65,13 @@ func BuildPipeline(config HttpBindingConfig, pubsubProvider pubsub.IPubSubProvid
 			err := json.Unmarshal(jData, &jwts)
 			if err != nil {
 				return ret, v1alpha2.NewCOAError(nil, "incorrect jwt pipeline configuration format", v1alpha2.BadConfig)
+			}
+			if jwts.VerifyKey != "" {
+				configuredKey := jwts.VerifyKey
+				jwts.VerifyKey = utils.ParseProperty(configuredKey)
+				if jwts.VerifyKey == "" {
+					return ret, v1alpha2.NewCOAError(nil, fmt.Sprintf("jwt verifyKey %q resolved to an empty value", configuredKey), v1alpha2.BadConfig)
+				}
 			}
 			if jwts.AuthHeader == "" {
 				jwts.AuthHeader = "Authorization"

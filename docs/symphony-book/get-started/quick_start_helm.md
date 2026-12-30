@@ -45,6 +45,12 @@ API deployment has rolled out and replaced the old pod.
 If you don't need the plain HTTP listener or user credentials on the HTTPS
 listener, set `api.openHTTP=false` and `api.disableUserCreds=true`.
 
+The chart generates a random key for signing Symphony-issued tokens and stores it
+as `SYMPHONY_JWT_SIGNING_KEY` in the `<release>-auth` secret. Upgrades reuse the
+existing key. If you render the chart without cluster access (for example with
+`helm template` or GitOps tooling), set `api.jwtSigningKey` explicitly so the key
+does not change on every render.
+
 ## Customize Helm deployment
 
 Use the following Helm chart value switches to customize your Symphony deployment with Helm (by adding `--set <key>=<value>` switches):

@@ -7,6 +7,8 @@
 package cmd
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -81,6 +83,14 @@ var UpCmd = &cobra.Command{
 			}
 			os.Setenv("SYMPHONY_API_URL", fmt.Sprintf("http://localhost:%d/v1alpha2/", port))
 			os.Setenv("USE_SERVICE_ACCOUNT_TOKENS", "false")
+			if os.Getenv("SYMPHONY_JWT_SIGNING_KEY") == "" {
+				keyBytes := make([]byte, 32)
+				if _, err := rand.Read(keyBytes); err != nil {
+					fmt.Printf("\n%s  Failed to generate JWT signing key: %s%s\n\n", utils.ColorRed(), err.Error(), utils.ColorReset())
+					return
+				}
+				os.Setenv("SYMPHONY_JWT_SIGNING_KEY", hex.EncodeToString(keyBytes))
+			}
 			_, launchErr := utils.RunCommandNoCapture("Launching Symphony in standalone mode", "done", filepath.Join(u.HomeDir, ".symphony/symphony-api"), "-c", filepath.Join(u.HomeDir, ".symphony/symphony-api-no-k8s.json"), "-l", "Debug")
 			if launchErr != nil {
 				fmt.Printf("\n%s  Failed: %s%s\n\n", utils.ColorRed(), launchErr.Error(), utils.ColorReset())

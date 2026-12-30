@@ -14,6 +14,7 @@ Under the `api` folder of the `symphony` repo, several `*.json` files define the
 * `symphony-api-dev.json`: This is a Symphony API configuration for your local tests. When you run a Symphony API process outside a Kubernetes cluster, you should use this configuration file, for example:
 
   ```bash
+  export SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32)
   ./symphony-api -c ./symphony-api-dev.json -l Debug
   ```
 
@@ -57,13 +58,13 @@ passwords. Use those profiles only for isolated local tests and demos.
 By default, the `ghcr.io/eclipse-symphony/symphony-api` container is configured to load `symphony-api.json` with `Debug` log level (this may change in production container build). You can override log level with a `LOG_LEVEL` environment variable, and the configuration file with a `CONFIG` environment variable. For example, to change log level to `Error` while launching the container:
 
 ```bash
-docker run --rm -it -e LOG_LEVEL=Error ghcr.io/eclipse-symphony/symphony-api:latest
+docker run --rm -it -e LOG_LEVEL=Error -e SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32) ghcr.io/eclipse-symphony/symphony-api:latest
 ```
 
 And to use a different configuration file:
 
 ```bash
-docker run --rm -it  -v /configuration/file/path/on/host:/config -e CONFIG=/config/symphony-api-dev.json ghcr.io/eclipse-symphony/symphony-api:latest
+docker run --rm -it -e SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32) -v /configuration/file/path/on/host:/config -e CONFIG=/config/symphony-api-dev.json ghcr.io/eclipse-symphony/symphony-api:latest
 ```
 
 ## Scale out the host

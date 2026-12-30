@@ -67,7 +67,7 @@ var RootCmd = &cobra.Command{
 		}, true)
 		if err != nil {
 			fmt.Println(err)
-			return
+			os.Exit(1)
 		}
 	},
 }

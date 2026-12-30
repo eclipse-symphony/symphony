@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/eclipse-symphony/symphony/api/constants"
 	sym_mgr "github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/managers"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/utils"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2"
@@ -24,6 +25,13 @@ import (
 )
 
 func initVendor(t *testing.T, properties map[string]string) UsersVendor {
+	t.Setenv(constants.JWTSigningKeyEnvName, "test-signing-key")
+	vendor, err := initVendorWithError(properties)
+	require.NoError(t, err)
+	return vendor
+}
+
+func initVendorWithError(properties map[string]string) (UsersVendor, error) {
 	p := memorystate.MemoryStateProvider{}
 	p.Init(memorystate.MemoryStateProviderConfig{})
 	vendor := UsersVendor{}
@@ -51,12 +59,17 @@ func initVendor(t *testing.T, properties map[string]string) UsersVendor {
 			"mem-state": &p,
 		},
 	}, nil)
-	require.NoError(t, err)
-	return vendor
+	return vendor, err
 }
 
 func TestInit(t *testing.T) {
 	initVendor(t, nil)
+}
+
+func TestInitRequiresSigningKey(t *testing.T) {
+	t.Setenv(constants.JWTSigningKeyEnvName, "")
+	_, err := initVendorWithError(nil)
+	require.Error(t, err)
 }
 
 func TestAuth(t *testing.T) {

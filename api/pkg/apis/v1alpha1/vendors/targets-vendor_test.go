@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/eclipse-symphony/symphony/api/constants"
 	sym_mgr "github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/managers"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/model"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/utils"
@@ -140,6 +141,7 @@ func TestTargetsOnRegistry(t *testing.T) {
 	assert.Equal(t, v1alpha2.OK, resp.State)
 }
 func TestTargetsOnBootstrap(t *testing.T) {
+	t.Setenv(constants.JWTSigningKeyEnvName, "test-signing-key")
 	vendor := createTargetsVendor()
 	authRequest := utils.AuthRequest{
 		UserName: "symphony-test",
@@ -158,6 +160,17 @@ func TestTargetsOnBootstrap(t *testing.T) {
 	assert.Equal(t, "Bearer", authResponse.TokenType)
 }
 
+func TestTargetsOnBootstrapRequiresSigningKey(t *testing.T) {
+	t.Setenv(constants.JWTSigningKeyEnvName, "")
+	vendor := createTargetsVendor()
+	data, _ := json.Marshal(utils.AuthRequest{UserName: "symphony-test"})
+	resp := vendor.onBootstrap(v1alpha2.COARequest{
+		Method:  fasthttp.MethodPost,
+		Body:    data,
+		Context: context.Background(),
+	})
+	assert.Equal(t, v1alpha2.InternalError, resp.State)
+}
 func TestTargetsOnStatus(t *testing.T) {
 	vendor := createTargetsVendor()
 

@@ -56,6 +56,7 @@ stages:
 You can start a stage runner by running the `symphony-api` process with an appropriate configuration file. In the `api` folder, we provide two sample configuration files: `symphony-stage-runner-http.json`, which launches a stage runner over HTTP, and `symphony-stage-runner-mqtt.json`, which launches a stage runner over MQTT. For example, to launch a stage processor over HTTP, use:
 ```bash
 # under the api folder, after building symphony-api using go build -o symphony-api
+export SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32)
 ./symphony-api -c ./symphony-stage-runner-http.json -l Debug
 ```
 > **NOTE**: You'll need to modify your [binding](../bindings/_overview.md) settings to match with your environment before using the configuration file. 

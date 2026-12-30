@@ -34,6 +34,31 @@ func TestBuildPipeline_WithInvalidJWTConfig(t *testing.T) {
 	assert.Equal(t, "incorrect jwt pipeline configuration format", coaError.Message)
 }
 
+func TestBuildPipeline_JWTVerifyKeyFromEnv(t *testing.T) {
+	config := HttpBindingConfig{
+		Port: 8080,
+		Pipeline: []MiddlewareConfig{
+			{
+				Type: "middleware.http.jwt",
+				Properties: map[string]interface{}{
+					"verifyKey": "$env:TEST_JWT_VERIFY_KEY",
+				},
+			},
+		},
+	}
+
+	t.Setenv("TEST_JWT_VERIFY_KEY", "")
+	_, err := BuildPipeline(config, nil)
+	assert.NotNil(t, err)
+	coaError := err.(v1alpha2.COAError)
+	assert.Equal(t, v1alpha2.BadConfig, coaError.State)
+
+	t.Setenv("TEST_JWT_VERIFY_KEY", "test-key")
+	pipeline, err := BuildPipeline(config, nil)
+	assert.Nil(t, err)
+	assert.Len(t, pipeline.Handlers, 1)
+}
+
 func TestBuildPipeline_WithInvalidTracingConfig(t *testing.T) {
 	config := HttpBindingConfig{
 		Port: 8080,

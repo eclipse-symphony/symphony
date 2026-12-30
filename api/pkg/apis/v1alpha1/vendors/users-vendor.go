@@ -10,8 +10,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"time"
 
+	"github.com/eclipse-symphony/symphony/api/constants"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/managers/users"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/utils"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2"
@@ -32,6 +34,7 @@ var rLog = logger.NewLogger("coa.runtime")
 type UsersVendor struct {
 	vendors.Vendor
 	UsersManager *users.UsersManager
+	signingKey   []byte
 }
 
 func (o *UsersVendor) GetInfo() vendors.VendorInfo {
@@ -55,6 +58,11 @@ func (e *UsersVendor) Init(config vendors.VendorConfig, factories []managers.IMa
 	if e.UsersManager == nil {
 		return v1alpha2.NewCOAError(nil, "users manager is not supplied", v1alpha2.MissingConfig)
 	}
+	signingKey := os.Getenv(constants.JWTSigningKeyEnvName)
+	if signingKey == "" {
+		return v1alpha2.NewCOAError(nil, fmt.Sprintf("%s environment variable is not set", constants.JWTSigningKeyEnvName), v1alpha2.MissingConfig)
+	}
+	e.signingKey = []byte(signingKey)
 	if config.Properties != nil && config.Properties["test-users"] == "true" {
 		for _, name := range []string{"admin", "reader", "developer", "device-manager", "operator"} {
 			if err := e.UsersManager.UpsertUser(context.Background(), name, "", nil); err != nil {
@@ -105,7 +113,6 @@ func (c *UsersVendor) onAuth(request v1alpha2.COARequest) v1alpha2.COAResponse {
 		})
 	}
 
-	mySigningKey := []byte("SymphonyKey")
 	claims := MyCustomClaims{
 		authRequest.UserName,
 		jwt.RegisteredClaims{
@@ -121,7 +128,7 @@ func (c *UsersVendor) onAuth(request v1alpha2.COARequest) v1alpha2.COAResponse {
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	ss, _ := token.SignedString(mySigningKey)
+	ss, _ := token.SignedString(c.signingKey)
 
 	log.InfofCtx(ctx, "V (Users): onAuth succeeded, user: %s", authRequest.UserName)
 	rolesJSON, _ := json.Marshal(roles)

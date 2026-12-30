@@ -10,7 +10,7 @@ JWT handler is plugged into an [HTTP binding](../bindings/http-binding.md) via t
     "type": "middleware.http.jwt",                   
     "properties": {
       "ignorePaths": ["/v1alpha2/users/auth", "/v1alpha2/solutionversion/instances"],
-      "verifyKey": "SymphonyKey"
+      "verifyKey": "$env:SYMPHONY_JWT_SIGNING_KEY"
     }
   }
 ]
@@ -26,7 +26,7 @@ JWT handler is plugged into an [HTTP binding](../bindings/http-binding.md) via t
 | `mustHave` | Required claims in the token. Values are not checked, as a string array. To check claim values, use `mustHave`. |
 | `mustMatch` | Required claims with specified values<sup>2</sup>. |
 
-<sup>1</sup> Verification key can be a shared secret or a public key (starts with `-----BEGIN PUBLIC KEY-----`).
+<sup>1</sup> Verification key can be a shared secret or a public key (starts with `-----BEGIN PUBLIC KEY-----`). Use the `$env:<VARIABLE>` syntax to read the key from an environment variable; Symphony refuses to start if the variable is empty. Symphony configurations read the shared secret from `SYMPHONY_JWT_SIGNING_KEY`, which is also used by the users vendor to sign tokens. Never put a real key directly in a configuration file.
 
 <sup>2</sup> Sample `mustMatch` config:
 

@@ -50,6 +50,7 @@ And under standalone mode, the reconciliation policy is not configured on indivi
 Symphony runs as a single process in standalone mode. To launch Symphony in standalone mode, simply launch the `symphony-api` binary with a configuration file and an optional tracing level switch (such as `Error`, `Info` and `Debug`):
 
 ```bash
+export SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32)
 SYMPHONY_API_URL="http://localhost:8082/v1alpha2/" USE_SERVICE_ACCOUNT_TOKENS="false"  ./bin/symphony-api -c symphony-api-no-k8s.json -l Debug
 ```
 
