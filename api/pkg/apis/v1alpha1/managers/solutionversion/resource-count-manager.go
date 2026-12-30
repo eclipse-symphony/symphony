@@ -8,7 +8,6 @@ package solutionversion
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/managers/instances"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/managers/solutions"
@@ -60,7 +59,7 @@ func (s *ResourceCountManager) Poll() []error {
 	// Call TargetsManager.ListState
 	targetStates, err := s.TargetsManager.ListState(ctx, "")
 	if err != nil {
-		log.ErrorCtx(ctx, "Failed to list targets: %v", err)
+		log.ErrorfCtx(ctx, "Failed to list targets: %v", err)
 		return []error{err}
 	}
 	resourceCounts["targets"] = len(targetStates)
@@ -68,7 +67,7 @@ func (s *ResourceCountManager) Poll() []error {
 	// Call InstancesManager.ListState (if available)
 	instanceStates, err := s.InstancesManager.ListState(ctx, "")
 	if err != nil {
-		log.ErrorCtx(ctx, "Failed to list instances: %v", err)
+		log.ErrorfCtx(ctx, "Failed to list instances: %v", err)
 		return []error{err}
 	}
 	resourceCounts["instances"] = len(instanceStates)
@@ -76,7 +75,7 @@ func (s *ResourceCountManager) Poll() []error {
 	// Call SolutionVersionsManager.ListState (if available)
 	solutionversionStates, err := s.SolutionVersionsManager.ListState(ctx, "")
 	if err != nil {
-		log.ErrorCtx(ctx, "Failed to list solutionversions: %v", err)
+		log.ErrorfCtx(ctx, "Failed to list solutionversions: %v", err)
 		return []error{err}
 	}
 	resourceCounts["solutionversions"] = len(solutionversionStates)
@@ -84,16 +83,16 @@ func (s *ResourceCountManager) Poll() []error {
 	// Call SolutionsManager.ListState (if available)
 	solutionversionContainerStates, err := s.SolutionsManager.ListState(ctx, "")
 	if err != nil {
-		log.ErrorCtx(ctx, "Failed to list solutionversion containers: %v", err)
+		log.ErrorfCtx(ctx, "Failed to list solutionversion containers: %v", err)
 		return []error{err}
 	}
 	resourceCounts["solutions"] = len(solutionversionContainerStates)
 
 	// Log the counts as a single string
-	log.InfofCtx(ctx, fmt.Sprintf(
+	log.InfofCtx(ctx,
 		"M (Inventory Count): Summary: Found %d instances, %d targets, %d solutionversions, and %d solutionversion containers across all namespaces",
 		resourceCounts["instances"], resourceCounts["targets"], resourceCounts["solutionversions"], resourceCounts["solutions"],
-	))
+	)
 
 	return nil
 }

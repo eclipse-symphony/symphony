@@ -8,12 +8,15 @@ package docker
 
 import (
 	"context"
+	"net/netip"
 	"os"
 	"testing"
 
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/model"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/providers/target/conformance"
+	"github.com/moby/moby/api/types/network"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDockerTargetProviderConfigFromMapNil(t *testing.T) {
@@ -34,13 +37,10 @@ func TestDockerTargetProviderInitEmptyConfig(t *testing.T) {
 func TestParseContainerPorts_SupportsShorthandBinding(t *testing.T) {
 	ports := `{"9090/tcp":{"HostIP":"0.0.0.0","hostPort":"9090"}}`
 	portMap, portSet, err := parseContainerPorts(ports)
-	assert.Nil(t, err)
-	assert.Equal(t, 1, len(portMap))
-	assert.Equal(t, 1, len(portSet))
-	bindings := portMap["9090/tcp"]
-	assert.Equal(t, 1, len(bindings))
-	assert.Equal(t, "0.0.0.0", bindings[0].HostIP)
-	assert.Equal(t, "9090", bindings[0].HostPort)
+	require.NoError(t, err)
+	port := network.MustParsePort("9090/tcp")
+	assert.Equal(t, network.PortSet{port: {}}, portSet)
+	assert.Equal(t, network.PortMap{port: {{HostIP: netip.IPv4Unspecified(), HostPort: "9090"}}}, portMap)
 }
 
 func TestContainerPortsChanged_EquivalentJsonShapes(t *testing.T) {
@@ -52,6 +52,12 @@ func TestContainerPortsChanged_EquivalentJsonShapes(t *testing.T) {
 func TestParseContainerPorts_InvalidFormat(t *testing.T) {
 	_, _, err := parseContainerPorts(`{"9090/tcp":123}`)
 	assert.NotNil(t, err)
+}
+
+func TestContainerPortsChanged_IPv6AndUnspecifiedHost(t *testing.T) {
+	oldPorts := `{"9090/tcp":[{"HostIp":"::1","HostPort":"19090"},{"HostIp":"","HostPort":"9090"}]}`
+	newPorts := `{"9090":[{"HostPort":"9090"},{"HostIp":"0:0:0:0:0:0:0:1","HostPort":"19090"}]}`
+	assert.False(t, areContainerPortsChanged(oldPorts, newPorts))
 }
 
 func TestContainerImagesChanged_DockerHubImplicitLatest(t *testing.T) {

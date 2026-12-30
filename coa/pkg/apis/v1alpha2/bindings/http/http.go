@@ -105,10 +105,10 @@ func (h *HttpBinding) Launch(config HttpBindingConfig, endpoints []v1alpha2.Endp
 
 	select {
 	case err := <-h.errChan:
-		httpLogger.ErrorCtx(context.Background(), "H (HttpBinding): Server error: %s", err.Error())
+		httpLogger.ErrorfCtx(context.Background(), "H (HttpBinding): Server error: %v", err)
 		return err
 	case <-time.After(10 * time.Second):
-		httpLogger.DebugCtx(context.Background(), "H (HttpBinding): Server started on port: %s", config.Port)
+		httpLogger.DebugfCtx(context.Background(), "H (HttpBinding): Server started on port: %v", config.Port)
 	}
 	return nil
 }

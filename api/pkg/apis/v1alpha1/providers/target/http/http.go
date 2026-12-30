@@ -174,7 +174,7 @@ func (i *HttpTargetProvider) Apply(ctx context.Context, deployment model.Deploym
 			method := model.ReadPropertyCompat(component.Component.Properties, "http.method", injections)
 
 			sLog.InfofCtx(ctx, "  P (HTTP Target):  start to send request to %s", url)
-			utils.EmitUserAuditsLogs(ctx, fmt.Sprintf("  P (HTTP Target): Start to send request to %s", url))
+			utils.EmitUserAuditsLogs(ctx, "  P (HTTP Target): Start to send request to %s", url)
 
 			if url == "" {
 				err = errors.New("component doesn't have a http.url property")

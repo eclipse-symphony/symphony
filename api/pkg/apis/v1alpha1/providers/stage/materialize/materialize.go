@@ -371,7 +371,7 @@ func (i *MaterializeStageProvider) Process(ctx context.Context, mgrContext conte
 			var solutionversionState model.SolutionVersionState
 			err = utils2.UnmarshalJson(objectData, &solutionversionState)
 			if err != nil {
-				mLog.ErrorfCtx(ctx, "Failed to unmarshal solutionversion state for catalogversion %s: %s: %s", name, err.Error())
+				mLog.ErrorfCtx(ctx, "Failed to unmarshal solutionversion state for catalogversion %s: %v", name, err)
 				providerOperationMetrics.ProviderOperationErrors(
 					materialize,
 					functionName,

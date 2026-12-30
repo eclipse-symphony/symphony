@@ -16,11 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/client"
-	"github.com/docker/go-connections/nat"
+	"github.com/containerd/errdefs"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/model"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/utils"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2"
@@ -29,6 +25,9 @@ import (
 	observ_utils "github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/observability/utils"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/providers"
 	"github.com/eclipse-symphony/symphony/coa/pkg/logger"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
 )
 
 const loggerName = "providers.target.docker"
@@ -103,7 +102,7 @@ func (i *DockerTargetProvider) Get(ctx context.Context, deployment model.Deploym
 
 	sLog.InfofCtx(ctx, "  P (Docker Target): getting artifacts: %s - %s", deployment.Instance.Spec.Scope, deployment.Instance.ObjectMeta.Name)
 
-	cli, err := client.NewClientWithOpts(client.FromEnv)
+	cli, err := client.New(client.FromEnv)
 	if err != nil {
 		sLog.ErrorfCtx(ctx, "  P (Docker Target): failed to create docker client: %+v", err)
 		return nil, err
@@ -111,9 +110,10 @@ func (i *DockerTargetProvider) Get(ctx context.Context, deployment model.Deploym
 
 	ret := make([]model.ComponentSpec, 0)
 	for _, component := range references {
-		var info types.ContainerJSON
-		info, err = cli.ContainerInspect(ctx, component.Component.Name)
+		var result client.ContainerInspectResult
+		result, err = cli.ContainerInspect(ctx, component.Component.Name, client.ContainerInspectOptions{})
 		if err == nil {
+			info := result.Container
 			name := info.Name
 			if len(name) > 0 && name[0] == '/' {
 				name = name[1:]
@@ -187,9 +187,9 @@ func (i *DockerTargetProvider) Apply(ctx context.Context, deployment model.Deplo
 	sLog.InfofCtx(ctx, "  P (Docker Target): applying artifacts: %s - %s", deployment.Instance.Spec.Scope, deployment.Instance.ObjectMeta.Name)
 
 	injections := &model.ValueInjections{
-		InstanceId: deployment.Instance.ObjectMeta.Name,
+		InstanceId:        deployment.Instance.ObjectMeta.Name,
 		SolutionVersionId: deployment.Instance.Spec.SolutionVersion,
-		TargetId:   deployment.ActiveTarget,
+		TargetId:          deployment.ActiveTarget,
 	}
 
 	components := step.GetComponents()
@@ -206,7 +206,7 @@ func (i *DockerTargetProvider) Apply(ctx context.Context, deployment model.Deplo
 
 	ret := step.PrepareResultMap()
 
-	cli, err := client.NewClientWithOpts(client.FromEnv)
+	cli, err := client.New(client.FromEnv)
 	if err != nil {
 		sLog.ErrorfCtx(ctx, "  P (Docker Target): failed to create docker client: %+v", err)
 		return ret, err
@@ -228,12 +228,12 @@ func (i *DockerTargetProvider) Apply(ctx context.Context, deployment model.Deplo
 			}
 
 			alreadyRunning := true
-			_, err = cli.ContainerInspect(ctx, component.Component.Name)
+			_, err = cli.ContainerInspect(ctx, component.Component.Name, client.ContainerInspectOptions{})
 			if err != nil { //TODO: check if the error is ErrNotFound
 				alreadyRunning = false
 			}
 
-			reader, err := cli.ImagePull(ctx, containerImage, image.PullOptions{})
+			reader, err := cli.ImagePull(ctx, containerImage, client.ImagePullOptions{})
 			if err != nil {
 				sLog.ErrorfCtx(ctx, "  P (Docker Target): failed to pull docker image: %+v", err)
 				return ret, err
@@ -243,15 +243,15 @@ func (i *DockerTargetProvider) Apply(ctx context.Context, deployment model.Deplo
 			io.Copy(os.Stdout, reader)
 
 			if alreadyRunning {
-				err = cli.ContainerStop(ctx, component.Component.Name, container.StopOptions{})
+				_, err = cli.ContainerStop(ctx, component.Component.Name, client.ContainerStopOptions{})
 				if err != nil {
-					if !client.IsErrNotFound(err) {
+					if !errdefs.IsNotFound(err) {
 						sLog.ErrorfCtx(ctx, "  P (Docker Target): failed to stop a running container: %+v", err)
 						return ret, err
 					}
 					sLog.DebugfCtx(ctx, "  P (Docker Target): container %s is not found", component.Component.Name)
 				}
-				err = cli.ContainerRemove(ctx, component.Component.Name, container.RemoveOptions{})
+				_, err = cli.ContainerRemove(ctx, component.Component.Name, client.ContainerRemoveOptions{})
 				if err != nil {
 					ret[component.Component.Name] = model.ComponentResultSpec{
 						Status:  v1alpha2.UpdateFailed,
@@ -306,9 +306,12 @@ func (i *DockerTargetProvider) Apply(ctx context.Context, deployment model.Deplo
 				hostConfig.PortBindings = portBindings
 				containerConfig.ExposedPorts = exposedPorts
 			}
-			var containerResponse container.CreateResponse
 			sLog.InfofCtx(ctx, "  P (Docker Target): create container: %s", component.Component.Name)
-			containerResponse, err = cli.ContainerCreate(ctx, &containerConfig, hostConfig, nil, nil, component.Component.Name)
+			containerResponse, err := cli.ContainerCreate(ctx, client.ContainerCreateOptions{
+				Config:     &containerConfig,
+				HostConfig: hostConfig,
+				Name:       component.Component.Name,
+			})
 			if err != nil {
 				ret[component.Component.Name] = model.ComponentResultSpec{
 					Status:  v1alpha2.UpdateFailed,
@@ -319,7 +322,7 @@ func (i *DockerTargetProvider) Apply(ctx context.Context, deployment model.Deplo
 			}
 
 			sLog.InfofCtx(ctx, "  P (Docker Target): start container: %s", component.Component.Name)
-			if err = cli.ContainerStart(ctx, containerResponse.ID, container.StartOptions{}); err != nil {
+			if _, err = cli.ContainerStart(ctx, containerResponse.ID, client.ContainerStartOptions{}); err != nil {
 				ret[component.Component.Name] = model.ComponentResultSpec{
 					Status:  v1alpha2.UpdateFailed,
 					Message: err.Error(),
@@ -333,9 +336,9 @@ func (i *DockerTargetProvider) Apply(ctx context.Context, deployment model.Deplo
 			}
 		} else {
 			sLog.InfofCtx(ctx, "  P (Docker Target): stop container: %s", component.Component.Name)
-			err = cli.ContainerStop(ctx, component.Component.Name, container.StopOptions{})
+			_, err = cli.ContainerStop(ctx, component.Component.Name, client.ContainerStopOptions{})
 			if err != nil {
-				if !client.IsErrNotFound(err) {
+				if !errdefs.IsNotFound(err) {
 					sLog.ErrorfCtx(ctx, "  P (Docker Target): failed to stop a running container: %+v", err)
 					return ret, err
 				}
@@ -343,9 +346,9 @@ func (i *DockerTargetProvider) Apply(ctx context.Context, deployment model.Deplo
 			}
 
 			sLog.InfofCtx(ctx, "  P (Docker Target): remove container: %s", component.Component.Name)
-			err = cli.ContainerRemove(ctx, component.Component.Name, container.RemoveOptions{})
+			_, err = cli.ContainerRemove(ctx, component.Component.Name, client.ContainerRemoveOptions{})
 			if err != nil {
-				if !client.IsErrNotFound(err) {
+				if !errdefs.IsNotFound(err) {
 					sLog.ErrorfCtx(ctx, "  P (Docker Target): failed to remove existing container: %+v", err)
 					return ret, err
 				}
@@ -474,27 +477,24 @@ func areContainerImagesChanged(oldProp, newProp any) bool {
 	return oldImage != newImage
 }
 
-func parseContainerPorts(ports string) (nat.PortMap, nat.PortSet, error) {
+func parseContainerPorts(ports string) (network.PortMap, network.PortSet, error) {
 	trimmed := strings.TrimSpace(ports)
 	if trimmed == "" {
 		return nil, nil, nil
 	}
 
-	var portMap nat.PortMap
+	var portMap network.PortMap
 	if err := json.Unmarshal([]byte(trimmed), &portMap); err == nil && len(portMap) > 0 {
 		normalized := normalizePortMap(portMap)
 		return normalized, toPortSet(normalized), nil
 	}
 
 	// Support a shorthand map shape like {"9090/tcp": {"HostIP":"0.0.0.0","HostPort":"9090"}}.
-	var singleBindings map[string]nat.PortBinding
+	var singleBindings map[network.Port]network.PortBinding
 	if err := json.Unmarshal([]byte(trimmed), &singleBindings); err == nil && len(singleBindings) > 0 {
-		converted := make(nat.PortMap)
+		converted := make(network.PortMap, len(singleBindings))
 		for port, binding := range singleBindings {
-			converted[nat.Port(port)] = []nat.PortBinding{{
-				HostIP:   binding.HostIP,
-				HostPort: binding.HostPort,
-			}}
+			converted[port] = []network.PortBinding{binding}
 		}
 		normalized := normalizePortMap(converted)
 		return normalized, toPortSet(normalized), nil
@@ -503,31 +503,31 @@ func parseContainerPorts(ports string) (nat.PortMap, nat.PortSet, error) {
 	return nil, nil, fmt.Errorf("invalid container.ports format, expected Docker port map JSON")
 }
 
-func normalizePortMap(pm nat.PortMap) nat.PortMap {
-	normalized := make(nat.PortMap)
+func normalizePortMap(pm network.PortMap) network.PortMap {
+	normalized := make(network.PortMap, len(pm))
 	for port, bindings := range pm {
-		sortedBindings := make([]nat.PortBinding, 0, len(bindings))
+		sortedBindings := make([]network.PortBinding, 0, len(bindings))
 		sortedBindings = append(sortedBindings, bindings...)
 		sort.Slice(sortedBindings, func(i, j int) bool {
 			if sortedBindings[i].HostIP == sortedBindings[j].HostIP {
 				return sortedBindings[i].HostPort < sortedBindings[j].HostPort
 			}
-			return sortedBindings[i].HostIP < sortedBindings[j].HostIP
+			return sortedBindings[i].HostIP.Less(sortedBindings[j].HostIP)
 		})
 		normalized[port] = sortedBindings
 	}
 	return normalized
 }
 
-func toPortSet(pm nat.PortMap) nat.PortSet {
-	portSet := make(nat.PortSet)
+func toPortSet(pm network.PortMap) network.PortSet {
+	portSet := make(network.PortSet, len(pm))
 	for port := range pm {
 		portSet[port] = struct{}{}
 	}
 	return portSet
 }
 
-func toNormalizedPortMap(value any) (nat.PortMap, bool) {
+func toNormalizedPortMap(value any) (network.PortMap, bool) {
 	if value == nil {
 		return nil, false
 	}

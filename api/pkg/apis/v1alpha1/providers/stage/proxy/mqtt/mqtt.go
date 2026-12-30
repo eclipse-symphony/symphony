@@ -10,12 +10,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sync"
 	"time"
 
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/model"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/providers/metrics"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2"
+	mqttbinding "github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/bindings/mqtt"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/contexts"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/observability"
 	observ_utils "github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/observability/utils"
@@ -43,11 +45,36 @@ type MQTTProxyStageProviderConfig struct {
 
 type MQTTProxyProperties struct {
 	BrokerAddress      string `json:"brokerAddress"`
+	ClientID           string `json:"clientID,omitempty"`
 	RequestTopic       string `json:"requestTopic"`
 	ResponseTopic      string `json:"responseTopic"`
 	TimeoutSeconds     int    `json:"timeoutSeconds,omitempty"`
 	KeepAliveSeconds   int    `json:"keepAliveSeconds,omitempty"`
 	PingTimeoutSeconds int    `json:"pingTimeoutSeconds,omitempty"`
+	UseTLS             bool   `json:"useTLS,omitempty"`
+	CACertPath         string `json:"caCertPath,omitempty"`
+	ClientCertPath     string `json:"clientCertPath,omitempty"`
+	ClientKeyPath      string `json:"clientKeyPath,omitempty"`
+}
+
+func (p *MQTTProxyProperties) UnmarshalJSON(data []byte) error {
+	type properties MQTTProxyProperties
+	decoded := struct {
+		*properties
+		UseTLS json.RawMessage `json:"useTLS"`
+	}{properties: (*properties)(p)}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	switch string(decoded.UseTLS) {
+	case "", "false", `"false"`:
+		p.UseTLS = false
+	case "true", `"true"`:
+		p.UseTLS = true
+	default:
+		return fmt.Errorf("useTLS must be true, false, \"true\", or \"false\"")
+	}
+	return nil
 }
 
 type MQTTProxyStageProvider struct {
@@ -141,15 +168,43 @@ func (i *MQTTProxyStageProvider) Process(ctx context.Context, mgrContext context
 		proxyProperties.PingTimeoutSeconds = 1
 	}
 
-	id := uuid.New()
-	opts := gmqtt.NewClientOptions().AddBroker(proxyProperties.BrokerAddress).SetClientID(id.String())
+	clientID := proxyProperties.ClientID
+	if clientID == "" {
+		clientID = uuid.New().String()
+	}
+	opts := gmqtt.NewClientOptions().AddBroker(proxyProperties.BrokerAddress).SetClientID(clientID)
 	opts.SetKeepAlive(time.Duration(proxyProperties.KeepAliveSeconds) * time.Second)
 	opts.SetPingTimeout(time.Duration(proxyProperties.PingTimeoutSeconds) * time.Second)
 	opts.CleanSession = true
+	if proxyProperties.UseTLS || proxyProperties.CACertPath != "" || proxyProperties.ClientCertPath != "" || proxyProperties.ClientKeyPath != "" {
+		brokerURL, parseErr := url.Parse(proxyProperties.BrokerAddress)
+		if parseErr != nil {
+			err = v1alpha2.NewCOAError(parseErr, "invalid MQTT broker address", v1alpha2.BadRequest)
+			return nil, false, err
+		}
+		switch brokerURL.Scheme {
+		case "ssl", "tls", "mqtts", "wss":
+		default:
+			err = v1alpha2.NewCOAError(nil, "MQTT TLS configuration requires an ssl://, tls://, mqtts://, or wss:// broker address", v1alpha2.BadRequest)
+			return nil, false, err
+		}
+		tlsConfig, tlsErr := mqttbinding.CreateTLSConfig(mqttbinding.MQTTBindingConfig{
+			CACertPath:     proxyProperties.CACertPath,
+			ClientCertPath: proxyProperties.ClientCertPath,
+			ClientKeyPath:  proxyProperties.ClientKeyPath,
+		})
+		if tlsErr != nil {
+			err = v1alpha2.NewCOAError(tlsErr, "failed to configure MQTT TLS", v1alpha2.BadRequest)
+			sLog.ErrorfCtx(ctx, "  P (MQTT Proxy Stage): %v", err)
+			return nil, false, err
+		}
+		opts.SetTLSConfig(tlsConfig)
+	}
 	client := gmqtt.NewClient(opts)
 	if token := client.Connect(); token.Wait() && token.Error() != nil {
-		sLog.ErrorfCtx(ctx, "  P (MQTT Proxy Stage): faild to connect to MQTT broker - %+v", err)
-		return nil, false, v1alpha2.NewCOAError(token.Error(), "failed to connect to MQTT broker", v1alpha2.InternalError)
+		err = v1alpha2.NewCOAError(token.Error(), "failed to connect to MQTT broker", v1alpha2.InternalError)
+		sLog.ErrorfCtx(ctx, "  P (MQTT Proxy Stage): %v", err)
+		return nil, false, err
 	}
 	defer client.Disconnect(250)
 	if token := client.Subscribe(proxyProperties.ResponseTopic, 1, func(client gmqtt.Client, msg gmqtt.Message) {

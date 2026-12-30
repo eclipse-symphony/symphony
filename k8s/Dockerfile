@@ -9,8 +9,8 @@
 ##   docker build -f k8s/Dockerfile .
 ## Or build with docker-compose file of k8s
 
-ARG BUILD_BASE_IMAGE=golang:1.24.0-alpine
-ARG TARGET_BASE_IMAGE=mcr.microsoft.com/mirror/docker/library/alpine:3.16
+ARG BUILD_BASE_IMAGE=golang:1.26.12-alpine3.25
+ARG TARGET_BASE_IMAGE=alpine:3.25.1
 
 FROM --platform=$BUILDPLATFORM ${BUILD_BASE_IMAGE} AS builder
 
@@ -63,6 +63,11 @@ fi
 # Build
 RUN CGO_ENABLED=${CGO_ENABLED} GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -a -tags "$BUILDFLAG" -o bin/manager
 FROM ${TARGET_BASE_IMAGE} AS manager
+
+# Refresh the BusyBox packages from the stable Alpine repositories.
+RUN if [ -f /etc/alpine-release ]; then \
+        apk upgrade --no-cache busybox busybox-binsh ssl_client; \
+    fi
 
 WORKDIR /
 COPY --from=builder /k8s/bin/manager .

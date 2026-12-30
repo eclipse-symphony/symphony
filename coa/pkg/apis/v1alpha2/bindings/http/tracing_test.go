@@ -9,8 +9,8 @@ package http
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"io/ioutil"
+	"io"
+	"net"
 	"net/http"
 	"testing"
 	"time"
@@ -19,7 +19,10 @@ import (
 	observability "github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/observability"
 	observ_utils "github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/observability/utils"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -117,16 +120,6 @@ func TestSpanContextFromW3CStringEmpty(t *testing.T) {
 	assert.False(t, ok)
 }
 
-type SpanAttrValue struct {
-	Type  string
-	Value string
-}
-
-type SpanAttr struct {
-	Key   string
-	Value SpanAttrValue
-}
-
 func TestTracing(t *testing.T) {
 	tracing := Tracing{
 		Observability: observability.Observability{},
@@ -145,74 +138,70 @@ func TestTracing(t *testing.T) {
 	}
 	var buf v1alpha2.SafeBuffer
 	tracing.Observability.Buffer = &buf
-	err := tracing.Observability.Init(config)
-	assert.Nil(t, err)
-
-	successPath := "/success"
-	successUrl := "http://localhost:7777" + successPath
-	// lauch a HTTP server and validate console tracing in buffer
-	go func() {
-		requestHandler := func(ctx *fasthttp.RequestCtx) {
-			switch string(ctx.Path()) {
-			case successPath:
-				if string(ctx.Method()) == fasthttp.MethodGet {
-					fmt.Fprintf(ctx, "Hello, World!")
-				}
-			default:
-				ctx.Error("Unsupported path", fasthttp.StatusNotFound)
-			}
-		}
-
-		_ = fasthttp.ListenAndServe(":7777", tracing.Tracing(requestHandler))
-	}()
-
-	// wait for server to start
-	time.Sleep(3 * time.Second)
-
-	ctx, span := observability.StartSpan("HTTP-Test-Client", context.Background(), &map[string]string{
-		"method":      "TestTracing",
-		"http.method": fasthttp.MethodGet,
-		"http.url":    successUrl,
+	previousProvider := otel.GetTracerProvider()
+	previousPropagator := otel.GetTextMapPropagator()
+	require.NoError(t, tracing.Observability.Init(config))
+	provider, ok := otel.GetTracerProvider().(*sdktrace.TracerProvider)
+	require.True(t, ok, "console tracing should install an SDK tracer provider")
+	t.Cleanup(func() {
+		otel.SetTracerProvider(previousProvider)
+		otel.SetTextMapPropagator(previousPropagator)
+		assert.NoError(t, provider.Shutdown(context.Background()))
 	})
 
-	// GET request with parent span
-	client := &http.Client{}
-	req, err := http.NewRequestWithContext(ctx, fasthttp.MethodGet, successUrl, nil)
-	observ_utils.PropagateSpanContextToHttpRequestHeader(req)
-	assert.Nil(t, err)
-	resp, err := client.Do(req)
-	assert.Nil(t, err)
+	const successPath = "/v1/success"
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	server := &fasthttp.Server{
+		Handler: tracing.Tracing(func(ctx *fasthttp.RequestCtx) {
+			if string(ctx.Path()) != successPath || !ctx.IsGet() {
+				ctx.Error("Unsupported path", fasthttp.StatusNotFound)
+				return
+			}
+			ctx.SetBodyString("Hello, World!")
+		}),
+	}
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		assert.NoError(t, listener.Close())
+		assert.NoError(t, <-serveErr)
+	})
 
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ctx, span := observability.StartSpan("HTTP-Test-Client", ctx, nil)
+	defer span.End()
+
+	client := &http.Client{}
+	req, err := http.NewRequestWithContext(ctx, fasthttp.MethodGet, "http://"+listener.Addr().String()+successPath, nil)
+	require.NoError(t, err)
+	req.Close = true
+	observ_utils.PropagateSpanContextToHttpRequestHeader(req)
+	resp, err := client.Do(req)
+	require.NoError(t, err)
 	defer resp.Body.Close()
-	assert.Equal(t, 200, resp.StatusCode)
-	respBody, err := ioutil.ReadAll(resp.Body)
-	assert.Nil(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	respBody, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
 	assert.Equal(t, "Hello, World!", string(respBody))
 
-	// validate the buffer
-	time.Sleep(3 * time.Second) // wait for the span to be written to the buffer
-	spanContent := buf.String()
-	var mapSpan map[string]interface{}
-	json.Unmarshal([]byte(spanContent), &mapSpan)
-	fmt.Println(spanContent)
-
-	assert.Equal(t, span.SpanContext().TraceID().String(), mapSpan["SpanContext"].(map[string]interface{})["TraceID"])
-	assert.Equal(t, span.SpanContext().TraceID().String(), mapSpan["Parent"].(map[string]interface{})["TraceID"])
-	assert.Equal(t, span.SpanContext().SpanID().String(), mapSpan["Parent"].(map[string]interface{})["SpanID"])
-	assert.Equal(t, successPath, mapSpan["Name"])
-
-	attrs, err := json.Marshal(mapSpan["Attributes"])
-	assert.Nil(t, err)
-	spanAttrs := make([]SpanAttr, 0)
-	json.Unmarshal(attrs, &spanAttrs)
-	attrsMap := make(map[string]SpanAttrValue)
-	for _, attr := range spanAttrs {
-		attrsMap[attr.Key] = attr.Value
+	require.NoError(t, provider.ForceFlush(ctx))
+	var exportedSpan struct {
+		Name                string
+		SpanContext, Parent struct{ TraceID, SpanID string }
+		Attributes          []map[string]string
 	}
+	require.NoError(t, json.Unmarshal([]byte(buf.String()), &exportedSpan))
 
-	_, expectedVendor := observ_utils.GetVendor(successPath)
-	assert.Equal(t, successPath, attrsMap["path"].Value)
-	assert.Equal(t, expectedVendor, attrsMap["vendor"].Value)
-	assert.Equal(t, fasthttp.MethodGet, attrsMap["method"].Value)
-	assert.Equal(t, "200", attrsMap["status"].Value)
+	assert.Equal(t, span.SpanContext().TraceID().String(), exportedSpan.SpanContext.TraceID)
+	assert.Equal(t, span.SpanContext().TraceID().String(), exportedSpan.Parent.TraceID)
+	assert.Equal(t, span.SpanContext().SpanID().String(), exportedSpan.Parent.SpanID)
+	assert.Equal(t, successPath, exportedSpan.Name)
+	assert.ElementsMatch(t, []map[string]string{
+		{"path": successPath},
+		{"vendor": "success"},
+		{"method": fasthttp.MethodGet},
+		{"status": "200"},
+	}, exportedSpan.Attributes)
 }
