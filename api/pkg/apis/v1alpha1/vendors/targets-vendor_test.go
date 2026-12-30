@@ -160,6 +160,18 @@ func TestTargetsOnBootstrap(t *testing.T) {
 	assert.Equal(t, "Bearer", authResponse.TokenType)
 }
 
+func TestTargetsOnBootstrapRejectsUnexpectedUsername(t *testing.T) {
+	t.Setenv(constants.JWTSigningKeyEnvName, "test-signing-key")
+	vendor := createTargetsVendor()
+	resp := vendor.onBootstrap(v1alpha2.COARequest{
+		Method:  fasthttp.MethodPost,
+		Body:    []byte(`{"username":"unexpected"}`),
+		Context: context.Background(),
+	})
+	assert.Equal(t, v1alpha2.Unauthorized, resp.State)
+	assert.Equal(t, "invalid credentials", string(resp.Body))
+}
+
 func TestTargetsOnBootstrapRequiresSigningKey(t *testing.T) {
 	t.Setenv(constants.JWTSigningKeyEnvName, "")
 	vendor := createTargetsVendor()

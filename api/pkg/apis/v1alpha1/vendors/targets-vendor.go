@@ -291,11 +291,18 @@ func (c *TargetsVendor) onBootstrap(request v1alpha2.COARequest) v1alpha2.COARes
 	case fasthttp.MethodPost:
 		var authRequest utils.AuthRequest
 		err := utils2.UnmarshalJson(request.Body, &authRequest)
-		if err != nil || authRequest.UserName != "symphony-test" {
+		if err != nil {
 			tLog.ErrorfCtx(ctx, "V (Targets) : onBootstrap failed - %s", err.Error())
 			return observ_utils.CloseSpanWithCOAResponse(span, v1alpha2.COAResponse{
 				State: v1alpha2.Unauthorized,
 				Body:  []byte(err.Error()),
+			})
+		}
+		if authRequest.UserName != "symphony-test" {
+			tLog.ErrorCtx(ctx, "V (Targets) : onBootstrap failed - invalid credentials")
+			return observ_utils.CloseSpanWithCOAResponse(span, v1alpha2.COAResponse{
+				State: v1alpha2.Unauthorized,
+				Body:  []byte("invalid credentials"),
 			})
 		}
 		signingKey := os.Getenv(constants.JWTSigningKeyEnvName)
