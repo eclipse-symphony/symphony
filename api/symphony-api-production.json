@@ -421,9 +421,6 @@
       {
         "type": "vendors.users",
         "route": "users",
-        "properties": {
-          "test-users": "true"
-        },
         "managers": [
           {
             "name": "users-manager",

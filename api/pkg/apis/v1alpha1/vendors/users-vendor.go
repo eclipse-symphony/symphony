@@ -56,11 +56,11 @@ func (e *UsersVendor) Init(config vendors.VendorConfig, factories []managers.IMa
 		return v1alpha2.NewCOAError(nil, "users manager is not supplied", v1alpha2.MissingConfig)
 	}
 	if config.Properties != nil && config.Properties["test-users"] == "true" {
-		e.UsersManager.UpsertUser(context.Background(), "admin", "", nil)
-		e.UsersManager.UpsertUser(context.Background(), "reader", "", nil)
-		e.UsersManager.UpsertUser(context.Background(), "developer", "", nil)
-		e.UsersManager.UpsertUser(context.Background(), "device-manager", "", nil)
-		e.UsersManager.UpsertUser(context.Background(), "operator", "", nil)
+		for _, name := range []string{"admin", "reader", "developer", "device-manager", "operator"} {
+			if err := e.UsersManager.UpsertUser(context.Background(), name, "", nil); err != nil {
+				return fmt.Errorf("initialize test user %q: %w", name, err)
+			}
+		}
 	}
 
 	return nil

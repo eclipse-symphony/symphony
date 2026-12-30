@@ -9,8 +9,6 @@ package users
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"hash/fnv"
 
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/contexts"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/managers"
@@ -19,6 +17,7 @@ import (
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/providers"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/providers/states"
 	"github.com/eclipse-symphony/symphony/coa/pkg/logger"
+	"golang.org/x/crypto/bcrypt"
 )
 
 var log = logger.NewLogger("coa.runtime")
@@ -64,12 +63,6 @@ func (t *UsersManager) DeleteUser(ctx context.Context, name string) error {
 	return nil
 }
 
-func hash(name string, s string) string {
-	h := fnv.New32a()
-	h.Write([]byte(name + "." + s + ".salt"))
-	return fmt.Sprintf("H%d", h.Sum32())
-}
-
 func (t *UsersManager) UpsertUser(ctx context.Context, name string, password string, roles []string) error {
 	ctx, span := observability.StartSpan("Users Manager", ctx, &map[string]string{
 		"method": "UpsertUser",
@@ -79,12 +72,18 @@ func (t *UsersManager) UpsertUser(ctx context.Context, name string, password str
 	defer observ_utils.EmitUserDiagnosticsLogs(ctx, &err)
 	log.InfofCtx(ctx, " M (Users): UpsertUser name %s", name)
 
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		log.DebugfCtx(ctx, " M (Users): failed to hash password: %v", err)
+		return err
+	}
+
 	upsertRequest := states.UpsertRequest{
 		Value: states.StateEntry{
 			ID: name,
 			Body: UserState{
 				Id:           name,
-				PasswordHash: hash(name, password),
+				PasswordHash: string(passwordHash),
 				Roles:        roles,
 			},
 		},
@@ -105,6 +104,13 @@ func (t *UsersManager) CheckUser(ctx context.Context, name string, password stri
 	defer observ_utils.EmitUserDiagnosticsLogs(ctx, &err)
 	log.InfofCtx(ctx, " M (Users): CheckUser name %s", name)
 
+	// bcrypt's comparison does not enforce the same input limit as hashing.
+	if len(password) > 72 {
+		err = bcrypt.ErrPasswordTooLong
+		log.DebugfCtx(ctx, " M (Users): authentication failed: %v", err)
+		return nil, false
+	}
+
 	getRequest := states.GetRequest{
 		ID: name,
 	}
@@ -121,11 +127,12 @@ func (t *UsersManager) CheckUser(ctx context.Context, name string, password stri
 		return nil, false
 	}
 
-	if hash(name, password) == userState.PasswordHash {
-		log.DebugCtx(ctx, " M (Users) : user authenticated")
-		return userState.Roles, true
+	err = bcrypt.CompareHashAndPassword([]byte(userState.PasswordHash), []byte(password))
+	if err != nil {
+		log.DebugCtx(ctx, " M (Users) : authentication failed")
+		return nil, false
 	}
 
-	log.DebugCtx(ctx, " M (Users) : authentication failed")
-	return nil, false
+	log.DebugCtx(ctx, " M (Users) : user authenticated")
+	return userState.Roles, true
 }

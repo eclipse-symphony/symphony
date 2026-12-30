@@ -24,6 +24,11 @@ Under the `api` folder of the `symphony` repo, several `*.json` files define the
 
 A host configuration contains an `api` element that contains all the vendors to be loaded and a `bindings` element that contains all the bindings to be enabled for this host.
 
+The default and production API configurations do not create demo users.
+Configurations that explicitly set `"test-users": "true"`, such as the local
+development and no-Kubernetes profiles above, create demo accounts with empty
+passwords. Use those profiles only for isolated local tests and demos.
+
   ### state provider configuration
 
   [Manager section](../managers/_overview.md) tells what kind of state provider is needed for different managers. Below is an example of loading a Kubernetes state provider as providers.persistentstate for the targets manager. In this context, providers.persistentstate signifies that the targets manager expects to load a persistent state store. However, Symphony doesn’t explicitly forbid users from loading a volatile state provider (such as memory) where a persistent one is expected. Users should be aware that this could lead to crash-consistency issues for the objects.
