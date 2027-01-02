@@ -67,6 +67,9 @@ api:
   apiContainerPortHttp: 8080
   apiContainerPortHttps: 8081
   disableUserCreds: 
+  # HMAC key used to sign and verify username/password tokens. When empty, the chart
+  # generates a random key on install and reuses it on upgrades.
+  jwtSigningKey: ""
   openHTTP: 
   labelKey:
   labelValue:

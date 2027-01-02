@@ -73,6 +73,7 @@ You can also run Symphony in standalone mode as a single process by running the 
 ```Bash
 export USE_SERVICE_ACCOUNT_TOKENS=false
 export SYMPHONY_API_URL=http://localhost:8082/v1alpha2/
+export SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32)
 ./symphony-api -c ./symphony-api-no-k8s.json -l Debug
 ```
 ## Provider Conformance Test Results

@@ -92,6 +92,7 @@ Then, you can launch the API as a local web service using (default port is `8082
 ```bash
 export USE_SERVICE_ACCOUNT_TOKENS=false
 export SYMPHONY_API_URL=http://localhost:8082/v1alpha2/
+export SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32)
 ./symphony-api -c ./symphony-api-no-k8s.json -l Debug
 ```
 
@@ -133,13 +134,13 @@ Some tips:
 To run Symphony API as a Docker container, use `docker run` with the `symphony-api-no-k8s.json` configuration file:
 
 ```bash
-docker run --rm -it -v /path/to/my-config.json:/configs -e CONFIG=/configs/symphony-api-no-k8s.json <API Image tag>
+docker run --rm -it -e SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32) -v /path/to/my-config.json:/configs -e CONFIG=/configs/symphony-api-no-k8s.json <API Image tag>
 ```
 
 For example, while under the `api` folder, you can launch latest Symphony API container with `docker run`:
 
 ```bash
-docker run --rm -it -v ./api:/configs -e CONFIG=/configs/symphony-api-no-k8s.json ghcr.io/eclipse-symphony/symphony-api:latest
+docker run --rm -it -e SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32) -v ./api:/configs -e CONFIG=/configs/symphony-api-no-k8s.json ghcr.io/eclipse-symphony/symphony-api:latest
 ```
 
 You can override the default logging level with a `LOG_LEVEL` environment variable. For example, to launch Symphony API with `Info` log level:
@@ -151,7 +152,7 @@ export LOG_LEVEL=Info
 # or, you can directly set the log level switch
 ./symphony-api -c ./symphony-api-no-k8s.json -l Info
 # or, running as container in console model
-docker run --rm -it -e LOG_LEVEL=Info -v ./api:/configs -e CONFIG=/configs/symphony-api-no-k8s.json ghcr.io/eclipse-symphony/symphony-api:latest
+docker run --rm -it -e LOG_LEVEL=Info -e SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32) -v ./api:/configs -e CONFIG=/configs/symphony-api-no-k8s.json ghcr.io/eclipse-symphony/symphony-api:latest
 ```
 
 ## 3. Build Symphony K8s binding container

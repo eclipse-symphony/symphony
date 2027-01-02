@@ -8,6 +8,8 @@ package cmd
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/eclipse-symphony/symphony/api/constants"
 	"github.com/eclipse-symphony/symphony/cli/config"
 	"github.com/spf13/cobra"
 )
@@ -250,6 +253,24 @@ func requireFreeLocalPort(port int) error {
 	return listener.Close()
 }
 
+func localAPICommand(binary, configPath, apiURL string) (*exec.Cmd, error) {
+	key := os.Getenv(constants.JWTSigningKeyEnvName)
+	if key == "" {
+		var randomKey [32]byte
+		if _, err := rand.Read(randomKey[:]); err != nil {
+			return nil, fmt.Errorf("generate JWT signing key: %w", err)
+		}
+		key = hex.EncodeToString(randomKey[:])
+	}
+	command := exec.Command(binary, "-c", configPath, "-l", "Debug")
+	command.Env = append(os.Environ(),
+		"SYMPHONY_API_URL="+apiURL+"/",
+		"USE_SERVICE_ACCOUNT_TOKENS=false",
+		constants.JWTSigningKeyEnvName+"="+key,
+	)
+	return command, nil
+}
+
 func runLocalControlPlane(cmd *cobra.Command) (result error) {
 	if noRestApi {
 		return fmt.Errorf("--no-rest-api is only supported for Kubernetes installations")
@@ -356,8 +377,10 @@ func runLocalControlPlane(cmd *cobra.Command) (result error) {
 		fmt.Fprintf(cmd.OutOrStdout(), "Test MQTT broker: %s (loopback only, stopped with this command)\n", mqtt.BrokerAddress)
 	}
 	apiURL := fmt.Sprintf("http://127.0.0.1:%d/v1alpha2", port)
-	command := exec.Command(binary, "-c", effective, "-l", "Debug")
-	command.Env = append(os.Environ(), "SYMPHONY_API_URL="+apiURL+"/", "USE_SERVICE_ACCOUNT_TOKENS=false")
+	command, err := localAPICommand(binary, effective, apiURL)
+	if err != nil {
+		return err
+	}
 	command.Stdin, command.Stdout, command.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 	api, err := startLocalProcess(command)
 	if err != nil {

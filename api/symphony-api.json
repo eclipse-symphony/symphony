@@ -397,9 +397,6 @@
       {
         "type": "vendors.users",
         "route": "users",
-        "properties": {
-          "test-users": "true"
-        },
         "managers": [
           {
             "name": "users-manager",
@@ -666,7 +663,7 @@
             "type": "middleware.http.jwt",                   
             "properties": {
               "ignorePaths": ["/v1alpha2/users/auth", "/v1alpha2/agent/references", "/v1alpha2/greetings", "/v1alpha2/agent/config"],
-              "verifyKey": "SymphonyKey",              
+              "verifyKey": "$env:SYMPHONY_JWT_SIGNING_KEY",
               "enableRBAC": true,
               "roles": [
                 {

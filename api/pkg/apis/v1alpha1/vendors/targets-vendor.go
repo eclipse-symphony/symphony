@@ -8,6 +8,7 @@ package vendors
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"time"
 
@@ -296,14 +297,28 @@ func (c *TargetsVendor) onBootstrap(request v1alpha2.COARequest) v1alpha2.COARes
 	case fasthttp.MethodPost:
 		var authRequest utils.AuthRequest
 		err := utils2.UnmarshalJson(request.Body, &authRequest)
-		if err != nil || authRequest.UserName != "symphony-test" {
+		if err != nil {
 			tLog.ErrorfCtx(ctx, "V (Targets) : onBootstrap failed - %s", err.Error())
 			return observ_utils.CloseSpanWithCOAResponse(span, v1alpha2.COAResponse{
 				State: v1alpha2.Unauthorized,
 				Body:  []byte(err.Error()),
 			})
 		}
-		mySigningKey := []byte("SymphonyKey")
+		if authRequest.UserName != "symphony-test" {
+			tLog.ErrorCtx(ctx, "V (Targets) : onBootstrap failed - invalid credentials")
+			return observ_utils.CloseSpanWithCOAResponse(span, v1alpha2.COAResponse{
+				State: v1alpha2.Unauthorized,
+				Body:  []byte("invalid credentials"),
+			})
+		}
+		signingKey := os.Getenv(constants.JWTSigningKeyEnvName)
+		if signingKey == "" {
+			tLog.ErrorfCtx(ctx, "V (Targets) : onBootstrap failed - %s is not set", constants.JWTSigningKeyEnvName)
+			return observ_utils.CloseSpanWithCOAResponse(span, v1alpha2.COAResponse{
+				State: v1alpha2.InternalError,
+				Body:  []byte("token signing key is not configured"),
+			})
+		}
 		claims := MyCustomClaims{
 			authRequest.UserName,
 			jwt.RegisteredClaims{
@@ -319,7 +334,7 @@ func (c *TargetsVendor) onBootstrap(request v1alpha2.COARequest) v1alpha2.COARes
 		}
 
 		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-		ss, _ := token.SignedString(mySigningKey)
+		ss, _ := token.SignedString([]byte(signingKey))
 
 		resp := v1alpha2.COAResponse{
 			State:       v1alpha2.OK,

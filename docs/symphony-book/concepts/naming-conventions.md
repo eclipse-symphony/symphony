@@ -22,6 +22,7 @@ This document captures naming rules and conventions that are used at different p
 | `PARENT_SYMPHONY_API_USER` | Parent Symphony API user |
 | `PARENT_SYMPHONY_API_PASSWORD` | Parent Symphony API password |
 | `SYMPHONY_TARGET_NAME` | Symphony Target Name (applicable to poll agent) |
+| `SYMPHONY_JWT_SIGNING_KEY` | Secret key used to sign and verify Symphony-issued JWT tokens (required by the users vendor) |
 
 
 ## K8s Pod Labeling

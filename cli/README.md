@@ -85,6 +85,8 @@ Wait for `Symphony API ready`. Maestro:
 
 * Launches the specified binary with the specified configuration, rather than
   substituting the installed defaults.
+* Generates a signing key for this API process unless `SYMPHONY_JWT_SIGNING_KEY`
+  is already set. Set it before launching to keep tokens valid across restarts.
 * Starts a private, non-persistent Mosquitto broker listening on **127.0.0.1
   only**. This anonymous broker is for local tests, not production or access
   from another machine.

@@ -9,9 +9,9 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -118,13 +118,21 @@ func DeployManifests() error {
 		return err
 	}
 
-	// wait for 2 seconds to make sure evaluateevalcatalog01 is created
-	time.Sleep(time.Second * 2)
-	// update eval catalogversion evaluateevalcatalog01
+	// The webhook only rejects updates after the evaluation action is terminal.
+	// This fixture's action succeeds even though some expressions fail.
+	output, err := exec.Command("kubectl", "wait", "-f", evalC, "-n", namespace,
+		"--for=jsonpath={.status.actionStatus.status}=Succeeded", "--timeout=2m").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("wait for evaluateevalcatalog01 to finish: %w\n%s", err, output)
+	}
+
 	evalUpdateC := filepath.Join(repoPath, testEvalUpdate)
-	err = shellcmd.Command(fmt.Sprintf("kubectl apply -f %s -n %s", evalUpdateC, namespace)).Run()
+	output, err = exec.Command("kubectl", "apply", "--dry-run=server", "-f", evalUpdateC, "-n", namespace).CombinedOutput()
 	if err == nil {
-		return errors.New("Update should not be successful")
+		return fmt.Errorf("expected the webhook to reject an update to evaluateevalcatalog01, but it was accepted: %s", output)
+	}
+	if !strings.Contains(string(output), "CatalogVersionEvalExpression update is not allowed when terminal state is reached") {
+		return fmt.Errorf("update failed without the expected terminal-state rejection: %w\n%s", err, output)
 	}
 
 	// create eval catalogversion evaluateevalcatalog02

@@ -14,6 +14,9 @@ spec:
     type: Recreate
   template:
     metadata:
+      annotations:
+        checksum/api-config: {{ include (print $.Template.BasePath "/symphony-config-map.yaml") . | sha256sum | quote }}
+        checksum/api-auth: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum | quote }}
       labels:
         app: {{ include "symphony.appSelector" . }}
     spec:

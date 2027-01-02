@@ -8,12 +8,16 @@ package cmd
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/eclipse-symphony/symphony/api/constants"
 )
 
 func testRuntimeConfig(t *testing.T, text string) map[string]interface{} {
@@ -102,6 +106,37 @@ func TestWriteRuntimeConfigPreservesSource(t *testing.T) {
 	port, err := extractPortFromConfig(output)
 	if err != nil || port != 8082 {
 		t.Fatalf("effective configuration unusable: %v", err)
+	}
+}
+
+func TestLocalAPICommandSigningKey(t *testing.T) {
+	childKey := func() string {
+		t.Helper()
+		command, err := localAPICommand(os.Args[0], "api.json", "http://127.0.0.1:8082/v1alpha2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range command.Environ() {
+			if key, ok := strings.CutPrefix(entry, constants.JWTSigningKeyEnvName+"="); ok {
+				return key
+			}
+		}
+		t.Fatal("API process is missing a signing key")
+		return ""
+	}
+
+	t.Setenv(constants.JWTSigningKeyEnvName, "")
+	generated := childKey()
+	if decoded, err := hex.DecodeString(generated); err != nil || len(decoded) != 32 {
+		t.Fatal("expected a generated signing key with 32 random bytes")
+	}
+	if childKey() == generated || os.Getenv(constants.JWTSigningKeyEnvName) != "" {
+		t.Fatal("generated signing key must be scoped to each API process")
+	}
+
+	t.Setenv(constants.JWTSigningKeyEnvName, "configured-test-key")
+	if childKey() != "configured-test-key" {
+		t.Fatal("API process did not inherit the configured signing key")
 	}
 }
 

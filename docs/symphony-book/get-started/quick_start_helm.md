@@ -2,10 +2,11 @@
 
 _(last edit: 9/18/2023)_
 
-To install Symphony on your Kubernetes clusters using Helm 3, use `helm install`:
+To install Symphony on your Kubernetes clusters using Helm 3, set
+`CHART_VERSION` to a published chart version that does not seed demo users:
 
 ```bash
-helm install symphony oci://ghcr.io/eclipse-symphony/helm/symphony --version 0.47.2
+helm install symphony oci://ghcr.io/eclipse-symphony/helm/symphony --version "$CHART_VERSION"
 ```
 
 Or, if you already have the **symphony** repository cloned:
@@ -25,7 +26,7 @@ PASSWORD='{YOUR_GITHUB_PAT_TOKEN}'
 helm registry login ghcr.io --username $USER_NAME --password $PASSWORD
 
 # install using Helm chart
-helm install symphony oci://ghcr.io/eclipse-symphony/helm/symphony --version 0.47.2
+helm install symphony oci://ghcr.io/eclipse-symphony/helm/symphony --version "$CHART_VERSION"
 ```
 
 ## Update Symphony
@@ -33,8 +34,22 @@ helm install symphony oci://ghcr.io/eclipse-symphony/helm/symphony --version 0.4
 To update your existing Symphony release to a new version, use `helm upgrade`:
 
 ```bash
-helm upgrade --install symphony oci://ghcr.io/eclipse-symphony/helm/symphony --version 0.47.2
+helm upgrade --install symphony oci://ghcr.io/eclipse-symphony/helm/symphony --version "$CHART_VERSION"
 ```
+
+The updated chart does not create demo users. Use the HTTPS endpoint with
+Kubernetes service account authentication instead of the demo username/password
+login. When upgrading from a release that seeded demo users, verify that the
+API deployment has rolled out and replaced the old pod.
+
+If you don't need the plain HTTP listener or user credentials on the HTTPS
+listener, set `api.openHTTP=false` and `api.disableUserCreds=true`.
+
+The chart generates a random key for signing Symphony-issued tokens and stores it
+as `SYMPHONY_JWT_SIGNING_KEY` in the `<release>-auth` secret. Upgrades reuse the
+existing key. If you render the chart without cluster access (for example with
+`helm template` or GitOps tooling), set `api.jwtSigningKey` explicitly so the key
+does not change on every render.
 
 ## Customize Helm deployment
 

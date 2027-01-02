@@ -17,6 +17,7 @@ Symphony exposes a REST API, which you can call using tools like [Postman](https
    ```bash
    # folder: symphony/api
    go build -o symphony-api
+   export SYMPHONY_JWT_SIGNING_KEY=$(openssl rand -hex 32)
    ./symphony-api -c ./symphony-api-no-k8s.json -l Debug
    ```
 

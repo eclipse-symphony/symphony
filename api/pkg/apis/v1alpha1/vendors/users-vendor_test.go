@@ -11,24 +11,32 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/eclipse-symphony/symphony/api/constants"
 	sym_mgr "github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/managers"
 	"github.com/eclipse-symphony/symphony/api/pkg/apis/v1alpha1/utils"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/managers"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/providers"
+	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/providers/states"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/providers/states/memorystate"
 	"github.com/eclipse-symphony/symphony/coa/pkg/apis/v1alpha2/vendors"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func initVendor(t *testing.T) UsersVendor {
+func initVendor(t *testing.T, properties map[string]string) UsersVendor {
+	t.Setenv(constants.JWTSigningKeyEnvName, "test-signing-key")
+	vendor, err := initVendorWithError(properties)
+	require.NoError(t, err)
+	return vendor
+}
+
+func initVendorWithError(properties map[string]string) (UsersVendor, error) {
 	p := memorystate.MemoryStateProvider{}
 	p.Init(memorystate.MemoryStateProviderConfig{})
 	vendor := UsersVendor{}
 	err := vendor.Init(vendors.VendorConfig{
-		Properties: map[string]string{
-			"test-users": "true",
-		},
+		Properties: properties,
 		Managers: []managers.ManagerConfig{
 			{
 				Name: "users-manager",
@@ -51,12 +59,17 @@ func initVendor(t *testing.T) UsersVendor {
 			"mem-state": &p,
 		},
 	}, nil)
-	assert.Nil(t, err)
-	return vendor
+	return vendor, err
 }
 
 func TestInit(t *testing.T) {
-	initVendor(t)
+	initVendor(t, nil)
+}
+
+func TestInitRequiresSigningKey(t *testing.T) {
+	t.Setenv(constants.JWTSigningKeyEnvName, "")
+	_, err := initVendorWithError(nil)
+	require.Error(t, err)
 }
 
 func TestAuth(t *testing.T) {
@@ -65,7 +78,7 @@ func TestAuth(t *testing.T) {
 		Password: "",
 	}
 	data, _ := json.Marshal(authRequest)
-	vendor := initVendor(t)
+	vendor := initVendor(t, map[string]string{"test-users": "true"})
 	response := vendor.onAuth(v1alpha2.COARequest{
 		Context: context.Background(),
 		Method:  "POST",
@@ -80,7 +93,7 @@ func TestUnauthorized(t *testing.T) {
 		Password: "",
 	}
 	data, _ := json.Marshal(authRequest)
-	vendor := initVendor(t)
+	vendor := initVendor(t, map[string]string{"test-users": "true"})
 	response := vendor.onAuth(v1alpha2.COARequest{
 		Context: context.Background(),
 		Method:  "POST",
@@ -89,8 +102,15 @@ func TestUnauthorized(t *testing.T) {
 	assert.Equal(t, response.State, v1alpha2.Unauthorized)
 }
 
+func TestDemoUsersDisabledByDefault(t *testing.T) {
+	vendor := initVendor(t, nil)
+	entries, _, err := vendor.UsersManager.StateProvider.List(context.Background(), states.ListRequest{})
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
 func TestUsersEndpoints(t *testing.T) {
-	vendor := initVendor(t)
+	vendor := initVendor(t, nil)
 	vendor.Route = "user"
 	endpoints := vendor.GetEndpoints()
 	assert.NotNil(t, endpoints)
