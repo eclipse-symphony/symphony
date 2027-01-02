@@ -1,6 +1,6 @@
 # CatalogVersionEvalExpression
 
-This document provides details on the `CatalogVersionEvalExpression` Custom Resource (CR). Update of a CatalogVersionEvalExpression not allowed. Deletion would happen automatically every 10 hrs.
+This document provides details on the `CatalogVersionEvalExpression` Custom Resource (CR). Updates are rejected after `status.actionStatus.status` reaches `Succeeded` or `Failed`. Deletion happens automatically after 10 hours.
 
 ## Metadata
 
